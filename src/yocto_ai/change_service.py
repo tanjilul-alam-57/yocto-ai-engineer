@@ -10,6 +10,7 @@ from pathlib import Path, PurePosixPath
 
 from yocto_ai.analyzer import analyze_project
 from yocto_ai.ollama_client import ask_model
+from yocto_ai.recipe_index import build_recipe_generation_context
 
 
 MAX_BYTES = 200_000
@@ -230,6 +231,8 @@ A human will review the content before it can be written.
     )
 
     # Generate content using the local Ollama model.
+    recipe_context = build_recipe_generation_context(project_path, layer, instruction, limit=3)
+    prompt += "\n\nEXISTING PROJECT RECIPE CONTEXT:\n" + recipe_context
     content = ask_model(system, prompt).strip()
 
     # Remove Markdown code fences if the model adds them.

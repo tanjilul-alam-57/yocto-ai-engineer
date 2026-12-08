@@ -1,4 +1,6 @@
 from fastapi import FastAPI, HTTPException
+from pydantic import BaseModel, Field
+from yocto_ai.recipe_index import rebuild_index, get_index_status, search_index
 from yocto_ai.analyzer import analyze_project
 from yocto_ai.context_builder import build_context
 from yocto_ai.models import (
@@ -18,6 +20,36 @@ app = FastAPI(title="Yocto AI Engineer API")
 @app.get("/health")
 def health():
     return {"status": "ok", "service": "yocto-ai-engineer"}
+
+class IndexProjectRequest(BaseModel):
+    project_path: str = Field(min_length=1)
+
+class IndexSearchRequest(BaseModel):
+    project_path: str = Field(min_length=1)
+    query: str = Field(min_length=1)
+    layer: str | None = None
+    limit: int = Field(default=30, ge=1, le=100)
+
+@app.post("/api/v1/index/rebuild")
+def index_rebuild(request: IndexProjectRequest):
+    try:
+        return rebuild_index(request.project_path)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+@app.get("/api/v1/index/status")
+def index_status_route(project_path: str):
+    try:
+        return get_index_status(project_path)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+@app.post("/api/v1/index/search")
+def index_search(request: IndexSearchRequest):
+    try:
+        return search_index(request.project_path, request.query, request.layer, request.limit)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
 
 @app.post("/api/v1/projects/analyze", response_model=ProjectAnalysis)
 def analyze(request: AnalyzeProjectRequest):
