@@ -15,6 +15,8 @@ from yocto_ai.change_service import (
     inspect_workspace_file, propose_new_file, approve_proposal, reject_proposal
 )
 
+from yocto_ai.recipe_validator import validate_recipe_content
+
 app = FastAPI(title="Yocto AI Engineer API")
 
 @app.get("/health")
@@ -120,3 +122,21 @@ def changes_reject(request: ChangeDecisionRequest):
         return reject_proposal(request.proposal_id)
     except ValueError as exc:
         raise HTTPException(status_code=409, detail=str(exc))
+
+
+@app.post("/api/v1/recipes/validate")
+async def validate_recipe_endpoint(payload: dict):
+    content = payload.get("content", "")
+    filename = payload.get("filename", "generated.bb")
+    recipe_dir = payload.get("recipe_dir")
+    layer_root = payload.get("layer_root")
+    if recipe_dir and layer_root:
+        from pathlib import Path
+        try:
+            root_path = Path(layer_root).expanduser().resolve()
+            candidate = Path(recipe_dir).expanduser().resolve()
+            if candidate != root_path and root_path not in candidate.parents:
+                return {"valid": False, "error_count": 1, "warning_count": 0, "info_count": 0, "issues": [{"severity": "error", "code": "PATH_OUTSIDE_LAYER", "message": "recipe_dir must be inside layer_root.", "line": None, "suggestion": "Choose a directory inside the selected layer."}], "validation_mode": "static_only_not_bitbake_parse"}
+        except (OSError, RuntimeError, ValueError):
+            return {"valid": False, "error_count": 1, "warning_count": 0, "info_count": 0, "issues": [{"severity": "error", "code": "INVALID_PATH", "message": "The supplied recipe or layer path is invalid.", "line": None, "suggestion": "Check the selected layer and recipe directory."}], "validation_mode": "static_only_not_bitbake_parse"}
+    return validate_recipe_content(content, filename, recipe_dir, layer_root)
